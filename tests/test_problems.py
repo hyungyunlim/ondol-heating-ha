@@ -51,6 +51,24 @@ def test_heating_rooms_stay_silent():
     assert first_flag({0: 25.8}, {i / 12: 28.6 - 0.1 * (i % 2) for i in range(97)}) is None
 
 
+def test_a_room_holding_level_on_a_cold_night_stays_silent():
+    """2026-12-20 03:49 at -3 to -4 °C, 아기방 heating a little under 26 with the Nest flat at 25.3, and 23:02
+    just after a preheat's peak: both flagged under 0.2 (the second waking the wife's phone at 01:54), though
+    the rooms only sat at their limit. The Awair as it read at the call's start, then its lowest in every
+    15 minutes: it flickers 0.1-0.3 °C, so the start alone can be 0.3 high."""
+    lows = [25.7, 25.6, 25.7, 25.7, 25.7, 25.8, 25.8, 25.8, 25.7, 25.7, 25.7, 25.7, 25.7, 25.7, 25.8, 25.9, 25.8,
+            25.7, 25.7, 25.7, 25.6, 25.8, 25.7]
+    assert first_flag({0: 25.3}, {0: 26.0} | {(k + 1) / 4: v for k, v in enumerate(lows)}, hours=5.5) is None
+    lows = [26.2, 26.2, 26.3, 26.2, 26.2, 26.3, 26.2, 26.4, 26.4, 26.4, 26.4, 26.4, 26.5, 26.5]
+    assert first_flag({0: 26.0, 0.25: 25.8}, {0: 26.6} | {(k + 1) / 4: v for k, v in enumerate(lows)}, hours=3.5) is None
+
+
+def test_a_dead_actuator_in_hard_frost_is_flagged_as_early():
+    """At -13 °C 아기방 cools ~0.27 °C/h unheated: past 0.5 by the judging time."""
+    found = first_flag({0: 25.8, 2.0: 25.3}, falling(26.3, -0.27))
+    assert found is not None and found[0] <= DEAD + 1.5 + 0.1
+
+
 def test_a_call_is_judged_only_after_the_dead_time_and_some():
     found = first_flag({0: 25.8}, falling(28.6, -1.0))  # falling fast from the start
     assert found is not None and found[0] == (int((DEAD + 1.5) * 12) + 1) / 12

@@ -130,10 +130,13 @@ noticed and any failed commands.
 Watched whatever the control switch or a hold says:
 
 - `no_heat`: the thermostat has called for heat (idle gaps up to 10 minutes included) for the
-  room's dead time plus 1.5 hours, and the room is colder than when the call began: 0.2 °C by its
+  room's dead time plus 1.5 hours, and the room is colder than when the call began: 0.5 °C by its
   finer sensor, or a whole 0.5 °C display step by the Nest (25.7 and 25.8 flickering around 25.75
   count as the same). No model in it, so a cold night that slows heating can't hide a dead
-  actuator (on 2026-11-19 it would have fired at 03:17 instead of nothing). Not while the room is
+  actuator (on 2026-11-19 it would have fired at 03:17 instead of nothing). Until 0.1.14 the finer
+  sensor needed only 0.2 °C, which an Awair's flicker and a room holding level at its limit on a
+  cold night reach (2026-12-20 and 12-21 at -3 °C, both false); a dead actuator in frost falls
+  0.5 by the judging time anyway, in mild weather up to two hours later. Not while the room is
   aired or settling after it. With control on, the first detection shuts the call for 30 seconds
   (the Nest set 1 °C under the room) and gives back exactly what was set before, a person's hold
   included, within the rate limits; that isn't taken as a manual change, and the attribute

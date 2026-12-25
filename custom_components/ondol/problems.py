@@ -12,7 +12,10 @@ GAP = timedelta(minutes=10)  # idling this briefly doesn't end a heating run
 BLIND = timedelta(minutes=30)  # not watched this long (Home Assistant down): the run is unknown
 OFFLINE_AFTER = timedelta(minutes=30)
 JUDGE_AFTER = 1.5  # hours past the dead time before a call is judged
-FELL = 0.2  # °C a finer sensor has fallen below the call's start (it reads in 0.1 °C steps)
+# °C a finer sensor has fallen below the call's start, like a whole Nest step. 0.2 flagged rooms holding level at
+# their limit on cold nights (2026-12-20 at -4 °C: Awair 26.0 -> 25.7 in 5 h; 12-21: 26.8 -> 26.6 off a preheat's
+# peak); a dead actuator falls 0.1-0.3 °C/h (11-19: 0.7 by the judging time) and is flagged no later in the cold
+FELL = 0.5
 STEP_FELL = 0.45  # a Nest reads in 0.5 °C steps: a whole step lower
 WARMED = 0.3  # °C above the run's lowest reading: it heats again
 
