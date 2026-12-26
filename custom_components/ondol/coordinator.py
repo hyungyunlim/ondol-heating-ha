@@ -524,6 +524,17 @@ class OndolCoordinator(DataUpdateCoordinator[None]):
         except Exception as err:
             LOGGER.warning("Could not read history for calibration: %s", err)
             return
+        # off the event loop: this once froze Home Assistant for a minute, long enough to lose MQTT
+        for room, runs, samples, params in await self.hass.async_add_executor_job(self._learn, states, now):
+            room.samples, room.params = samples, params
+            LOGGER.info("Calibrated %s from %d runs: %s", room.name, runs, params)
+        self._save()
+        self.async_update_listeners()
+
+    def _learn(
+        self, states: dict[str, list[State]], now: datetime
+    ) -> list[tuple[RoomState, int, list[dict], model.Params]]:
+        """What the history says of each room: its runs found, samples and parameters (in an executor)."""
         # local times, so the learner can tell nights from days
         def series(entity_id: str | None) -> list[tuple[datetime, float]]:
             return [
@@ -531,7 +542,8 @@ class OndolCoordinator(DataUpdateCoordinator[None]):
             ]
 
         outdoor = series(self.outdoor_entity)
-        for room in self.rooms.values():
+        learned = []
+        for room in list(self.rooms.values()):
             rows = [
                 (
                     dt_util.as_local(s.last_updated),
@@ -549,11 +561,9 @@ class OndolCoordinator(DataUpdateCoordinator[None]):
                 changes = [(dt_util.as_local(s.last_updated), s.state in WINDOW_OPEN) for s in states.get(window, [])]
                 aired += model.window_airings(changes, now)
             found = model.extract(rows, outdoor, room.params, fine, aired)
-            room.samples = model.merge(room.samples, found, now)
-            room.params = model.fit(room.samples, now)
-            LOGGER.info("Calibrated %s from %d runs: %s", room.name, len(found), room.params)
-        self._save()
-        self.async_update_listeners()
+            samples = model.merge(room.samples, found, now)
+            learned.append((room, len(found), samples, model.fit(samples, now)))
+        return learned
 
     # ---- planning and commands ------------------------------------------------------------------
 

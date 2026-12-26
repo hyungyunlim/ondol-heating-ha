@@ -1,12 +1,13 @@
 from datetime import timedelta
-from unittest.mock import patch
+import threading
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -16,7 +17,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.ondol import logbook as ondol_logbook
+from custom_components.ondol import logbook as ondol_logbook, model
 from custom_components.ondol.const import DOMAIN, EVENT_ONDOL
 from custom_components.ondol.coordinator import OndolCoordinator
 
@@ -108,6 +109,31 @@ async def control_on(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         "switch", "turn_on", {"entity_id": entity(hass, entry, "switch", "control")}, blocking=True
     )
     await hass.async_block_till_done()
+
+
+async def test_calibration_learns_off_the_event_loop(hass: HomeAssistant, entry: MockConfigEntry):
+    room = next(iter(coordinator(entry).rooms.values()))
+    now = dt_util.now()
+
+    def nest(hours_ago: float, action: str, temp: float) -> State:
+        at = now - timedelta(hours=hours_ago)
+        return State(NEST, "heat", {"hvac_action": action, "current_temperature": temp}, at, at, at)
+
+    states = {NEST: [nest(30, "idle", 24.25), nest(20, "heating", 24.25), nest(17, "heating", 24.75)]}
+    states[NEST] += [nest(15, "heating", 25.25), nest(14, "idle", 25.25), nest(1, "idle", 24.75)]
+    threads = []
+    extract = model.extract
+
+    def spy(*args):
+        threads.append(threading.current_thread())
+        return extract(*args)
+
+    with patch("custom_components.ondol.coordinator.get_instance") as recorder, patch.object(model, "extract", spy):
+        recorder.return_value.async_add_executor_job = AsyncMock(return_value=states)
+        await coordinator(entry).async_calibrate()
+    assert threads and threading.main_thread() not in threads
+    assert len(room.samples) == 1
+    assert room.params == model.fit(room.samples, now)
 
 
 async def test_entities(hass: HomeAssistant, entry: MockConfigEntry):

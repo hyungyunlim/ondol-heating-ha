@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, UTC
 import json
 import math
 from pathlib import Path
+import time
 
 from custom_components.ondol.model import Params, drop_began, extract, fast_drops, fit, merge, window_airings
 
@@ -141,6 +142,17 @@ def test_fast_drops_spot_an_opened_window_but_not_a_night():
     assert fast_drops(_minutes(start, night), _minutes(start, [1150.0] * 300)) == []
     assert fast_drops(_minutes(start, aired), _minutes(start, [1150.0] * 40)) == []  # air cooled, CO₂ kept: aircon
     assert len(fast_drops(None, _minutes(start, co2))) == 1  # a room with only a CO₂ sensor
+
+
+def test_fast_drops_takes_a_week_of_readings_in_its_stride():
+    """2026-12-26: 11,000 Awair temperatures against 16,000 CO₂ readings took 30-odd seconds a room,
+    and Home Assistant, frozen meanwhile, lost MQTT."""
+    start = datetime(2026, 12, 19, tzinfo=UTC)
+    fine = [(start + timedelta(seconds=55 * i), 26.0 + i % 3 / 10) for i in range(11_000)]
+    co2 = [(start + timedelta(seconds=37 * i), 900.0 + i % 50) for i in range(16_000)]
+    began = time.perf_counter()
+    assert fast_drops(fine, co2) == []
+    assert time.perf_counter() - began < 5  # 0.3 s; it was 25 s and more
 
 
 def test_cold_preheats_count_on_most_of_the_gross_rise():

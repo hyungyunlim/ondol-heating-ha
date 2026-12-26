@@ -17,7 +17,7 @@ room's own loss, where a daytime stretch carries sun and people.
 
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime, timedelta
@@ -115,12 +115,8 @@ def _hours(delta: timedelta) -> float:
 
 
 def _value_at(series: Sequence[tuple[datetime, float]], when: datetime, default: float) -> float:
-    value = default
-    for t, v in series:
-        if t > when:
-            break
-        value = v
-    return value
+    i = bisect_right(series, when, key=lambda point: point[0])
+    return series[i - 1][1] if i else default
 
 
 def _mean_over(series: Sequence[tuple[datetime, float]], start: datetime, end: datetime, default: float) -> float:
